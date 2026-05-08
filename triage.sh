@@ -67,5 +67,19 @@ if [ ! -p /tmp/patient_intake_fifo ]; then
     exit 1
 fi
 
+# Check if admissions process is actually alive
+if [ -f hospital.pid ]; then
+    PID=$(cat hospital.pid)
+    if ! kill -0 "$PID" 2>/dev/null; then
+        echo "Error: Admissions process (PID $PID) is not running!"
+        echo "Please run ./start_hospital.sh first."
+        exit 1
+    fi
+else
+    echo "Error: hospital.pid not found. Is the hospital running?"
+    echo "Please run ./start_hospital.sh first."
+    exit 1
+fi
+
 echo "$record" > /tmp/patient_intake_fifo
 echo "Patient data sent to admissions."

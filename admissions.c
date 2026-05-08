@@ -173,7 +173,7 @@ static void spawn_patient(PatientRecord *p, int partition_idx) {
     }
 }
 
-/* ==================== Receptionist Thread ==================== */
+
 static void *receptionist_func(void *arg) {
     (void)arg;
     char buf[512];
@@ -182,7 +182,7 @@ static void *receptionist_func(void *arg) {
         ssize_t n = read(g_intake_fd, buf, sizeof(buf) - 1);
         if (n <= 0) { if (!g_running) break; usleep(100000); continue; }
         buf[n] = '\0';
-        /* Parse potentially multiple records separated by newlines */
+
         char *line = strtok(buf, "\n");
         while (line && g_running) {
             PatientRecord p;
@@ -199,12 +199,12 @@ static void *receptionist_func(void *arg) {
             p.treatment_time = get_treatment_time(p.bed_type);
             printf("[Receptionist] Received: Patient %d (%s) priority=%d care_units=%d\n",
                    p.patient_id, p.name, p.priority, p.care_units); fflush(stdout);
-            /* mmap record */
+
             char rec[256];
             snprintf(rec, sizeof(rec), "ADMIT|id=%d|name=%s|pri=%d|time=%ld\n",
                      p.patient_id, p.name, p.priority, (long)p.arrival_time);
             mmap_write_record(rec);
-            /* Producer: bounded buffer */
+
             sem_wait(g_sem_slots);
             pthread_mutex_lock(&g_queue_mutex);
             pq_push(p);
@@ -218,7 +218,7 @@ static void *receptionist_func(void *arg) {
     return NULL;
 }
 
-/* ==================== Scheduler Thread ====================== */
+
 static void *scheduler_func(void *arg) {
     (void)arg;
     printf("[Scheduler] On duty\n"); fflush(stdout);
@@ -234,10 +234,10 @@ static void *scheduler_func(void *arg) {
         sem_post(g_sem_slots);
         printf("[Scheduler] Processing Patient %d (%s) priority=%d\n",
                p.patient_id, p.name, p.priority); fflush(stdout);
-        /* Semaphore for ICU/ISO capacity */
+
         if (p.bed_type == BED_ICU) sem_wait(g_sem_icu);
         else if (p.bed_type == BED_ISO) sem_wait(g_sem_iso);
-        /* Allocate bed with mutex */
+
         pthread_mutex_lock(&g_bed_mutex);
         int part = -1;
         while ((part = allocate_bed(g_ward, p.care_units, p.patient_id,
@@ -258,7 +258,7 @@ static void *scheduler_func(void *arg) {
             else if (p.bed_type == BED_ISO) sem_post(g_sem_iso);
             continue;
         }
-        /* Log scheduling */
+
         if (g_sched_log) {
             fprintf(g_sched_log, "Priority Scheduling -> Patient %d (%s) pri=%d admitted bed_part=%d\n",
                     p.patient_id, p.name, p.priority, part);
@@ -272,7 +272,7 @@ static void *scheduler_func(void *arg) {
     return NULL;
 }
 
-/* ==================== Discharge Reader Thread =============== */
+
 static void *discharge_reader_func(void *arg) {
     (void)arg;
     char buf[256];
@@ -305,7 +305,7 @@ static void *discharge_reader_func(void *arg) {
     return NULL;
 }
 
-/* ==================== Nurse Thread ========================== */
+
 static void *nurse_func(void *arg) {
     int my_type = *(int *)arg;
     printf("[Nurse-%s] On duty\n", bed_type_str(my_type)); fflush(stdout);
@@ -333,7 +333,7 @@ got_it:
         pthread_mutex_unlock(&g_dis_mutex);
         if (patient_id < 0) continue;
         printf("[Nurse-%s] Discharge Patient %d\n", bed_type_str(my_type), patient_id); fflush(stdout);
-        /* mmap record */
+
         char rec[256]; time_t now = time(NULL);
         snprintf(rec, sizeof(rec), "DISCHARGE|id=%d|type=%s|time=%ld\n", patient_id, bed_type_str(my_type), (long)now);
         mmap_write_record(rec);
@@ -357,12 +357,12 @@ got_it:
     return NULL;
 }
 
-/* ==================== Main ================================== */
+
 int main(int argc, char *argv[])
 {
     srand(time(NULL));
 
-    /* Parse --strategy flag */
+
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--strategy") == 0 && i + 1 < argc) {
             if (strcmp(argv[i+1], "first") == 0)      g_strategy = STRATEGY_FIRST;
@@ -379,13 +379,13 @@ int main(int argc, char *argv[])
            TOTAL_CARE_UNITS, ICU_CAPACITY, ISO_CAPACITY, GEN_CAPACITY);
     printf("============================================\n"); fflush(stdout);
 
-    /* Signal handlers */
+
     struct sigaction sa_chld = {0}; sa_chld.sa_handler = sigchld_handler;
     sa_chld.sa_flags = SA_RESTART | SA_NOCLDSTOP; sigaction(SIGCHLD, &sa_chld, NULL);
     struct sigaction sa_term = {0}; sa_term.sa_handler = sigterm_handler;
     sigaction(SIGTERM, &sa_term, NULL); sigaction(SIGINT, &sa_term, NULL);
 
-    /* Shared memory (POSIX) */
+
     g_shm_fd = shm_open(SHM_NAME, O_CREAT | O_RDWR, 0666);
     if (g_shm_fd < 0) { perror("shm_open"); exit(1); }
     ftruncate(g_shm_fd, sizeof(WardSharedMemory));
@@ -393,14 +393,21 @@ int main(int argc, char *argv[])
     if (g_ward == MAP_FAILED) { perror("mmap ward"); exit(1); }
     init_ward(g_ward);
 
-    /* FIFOs */
-    unlink(FIFO_DISCHARGE); mkfifo(FIFO_DISCHARGE, 0666);
-    unlink(FIFO_INTAKE);    mkfifo(FIFO_INTAKE, 0666);
+
+    unlink(FIFO_DISCHARGE);
+    unlink(FIFO_INTAKE);
+    if (mkfifo(FIFO_DISCHARGE, 0666) != 0 && errno != EEXIST) {
+        perror("mkfifo discharge"); exit(1);
+    }
+    if (mkfifo(FIFO_INTAKE, 0666) != 0 && errno != EEXIST) {
+        perror("mkfifo intake"); exit(1);
+    }
     g_discharge_fd = open(FIFO_DISCHARGE, O_RDWR | O_NONBLOCK);
     g_intake_fd    = open(FIFO_INTAKE, O_RDWR | O_NONBLOCK);
-    if (g_discharge_fd < 0 || g_intake_fd < 0) { perror("FIFO open"); exit(1); }
+    if (g_discharge_fd < 0) { perror("open discharge FIFO"); exit(1); }
+    if (g_intake_fd < 0)    { perror("open intake FIFO"); exit(1); }
 
-    /* Semaphores */
+
     sem_unlink(SEM_ICU_NAME); sem_unlink(SEM_ISO_NAME);
     sem_unlink(SEM_QUEUE_ITEMS); sem_unlink(SEM_QUEUE_SLOTS);
     g_sem_icu   = sem_open(SEM_ICU_NAME,   O_CREAT, 0666, ICU_CAPACITY);
@@ -410,15 +417,15 @@ int main(int argc, char *argv[])
     if (g_sem_icu==SEM_FAILED || g_sem_iso==SEM_FAILED ||
         g_sem_items==SEM_FAILED || g_sem_slots==SEM_FAILED) { perror("sem_open"); exit(1); }
 
-    /* Log files */
+
     g_sched_log = fopen("schedule_log.txt", "w");
     g_mem_log   = fopen("memory_log.txt", "w");
     fprintf(g_sched_log, "=== Scheduling Log (Priority + FCFS) ===\n"); fflush(g_sched_log);
 
-    /* mmap bonus */
+
     mmap_init();
 
-    /* Launch threads */
+
     pthread_t t_recep, t_sched, t_dis_reader;
     pthread_t t_nurse[3];
     int nurse_types[3] = {BED_ICU, BED_ISO, BED_GEN};
@@ -429,27 +436,27 @@ int main(int argc, char *argv[])
     for (int i = 0; i < 3; i++)
         pthread_create(&t_nurse[i], NULL, nurse_func, &nurse_types[i]);
 
-    /* Main thread waits for shutdown signal */
+
     while (g_running) sleep(1);
 
     printf("\n[Main] Shutting down...\n"); fflush(stdout);
-    sleep(3);  /* let pending operations complete */
+    sleep(3);
     g_running = 0;
 
-    /* Wake blocked threads */
+
     sem_post(g_sem_items); sem_post(g_sem_slots);
     sem_post(g_sem_icu); sem_post(g_sem_iso);
     pthread_cond_broadcast(&g_queue_cond);
     pthread_cond_broadcast(&g_bed_freed);
     pthread_cond_broadcast(&g_dis_cond);
 
-    /* Join threads (with timeout via detach if stuck) */
+
     pthread_join(t_recep, NULL);
     pthread_join(t_sched, NULL);
     pthread_join(t_dis_reader, NULL);
     for (int i = 0; i < 3; i++) pthread_join(t_nurse[i], NULL);
 
-    /* Final stats */
+
     fprintf(g_sched_log, "\n=== Final Statistics ===\n");
     fprintf(g_sched_log, "Total patients served: %d\n", g_ward->total_patients_served);
     fprintf(g_sched_log, "Average Waiting Time   : %.2f\n",
@@ -460,7 +467,7 @@ int main(int argc, char *argv[])
     print_ward_map(g_ward, "Final State");
     int total_served = g_ward->total_patients_served;
 
-    /* Cleanup */
+
     fclose(g_sched_log); fclose(g_mem_log);
     close(g_intake_fd); close(g_discharge_fd);
     munmap(g_ward, sizeof(WardSharedMemory)); close(g_shm_fd);
