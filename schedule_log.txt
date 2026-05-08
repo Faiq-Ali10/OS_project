@@ -1,0 +1,4 @@
+Priority Scheduling -> Patient 1 (Alice) started
+FCFS Scheduling     -> Patient 1 (Alice) started
+Priority Scheduling -> Patient 2 (Bob) started
+FCFS Scheduling     -> Patient 2 (Bob) started
