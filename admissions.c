@@ -24,35 +24,35 @@
 #include "hospital.h"
 #include "bed_allocator.h"
 
-/* ==================== Globals =============================== */
+
 static volatile int g_running = 1;
 static int g_strategy = STRATEGY_BEST;
 
-/* Shared memory */
+
 static WardSharedMemory *g_ward = NULL;
 static int g_shm_fd = -1;
 
-/* FIFOs */
+
 static int g_intake_fd = -1;
 static int g_discharge_fd = -1;
 
-/* Semaphores */
+
 static sem_t *g_sem_icu   = SEM_FAILED;
 static sem_t *g_sem_iso   = SEM_FAILED;
 static sem_t *g_sem_items = SEM_FAILED;
 static sem_t *g_sem_slots = SEM_FAILED;
 
-/* Priority queue */
+
 static PatientRecord g_queue[MAX_QUEUE];
 static int g_queue_size = 0;
 static pthread_mutex_t g_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_queue_cond  = PTHREAD_COND_INITIALIZER;
 
-/* Bed mutex & condition */
+
 static pthread_mutex_t g_bed_mutex  = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_bed_freed  = PTHREAD_COND_INITIALIZER;
 
-/* Discharge queue */
+
 #define MAX_DISCHARGE 256
 static int g_dis_ids[MAX_DISCHARGE];
 static int g_dis_types[MAX_DISCHARGE];
@@ -60,26 +60,26 @@ static int g_dis_count = 0;
 static pthread_mutex_t g_dis_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_dis_cond  = PTHREAD_COND_INITIALIZER;
 
-/* Log files */
+
 static FILE *g_sched_log = NULL;
 static FILE *g_mem_log   = NULL;
 
-/* Scheduling stats */
+
 static int g_completed = 0;
 static double g_total_wait = 0;
 static double g_total_turn = 0;
 static pthread_mutex_t g_stats_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* Patient counter */
+
 static int g_patient_counter = 0;
 static pthread_mutex_t g_id_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* mmap patient records (bonus) */
+
 static char *g_mmap_ptr = NULL;
 static int g_mmap_fd = -1;
 static int g_mmap_offset = 0;
 
-/* ==================== Priority Queue ======================== */
+
 static void pq_swap(int a, int b) {
     PatientRecord t = g_queue[a]; g_queue[a] = g_queue[b]; g_queue[b] = t;
 }
@@ -108,19 +108,19 @@ static PatientRecord pq_pop(void) {
     return top;
 }
 
-/* ==================== SIGCHLD Handler ======================= */
+
 static void sigchld_handler(int sig) {
     (void)sig;
     while (waitpid(-1, NULL, WNOHANG) > 0);
 }
 
-/* ==================== SIGTERM Handler ======================= */
+
 static void sigterm_handler(int sig) {
     (void)sig;
     g_running = 0;
 }
 
-/* ==================== mmap helpers ========================== */
+
 static void mmap_init(void) {
     g_mmap_fd = open(MMAP_RECORDS_FILE, O_RDWR | O_CREAT | O_TRUNC, 0666);
     if (g_mmap_fd < 0) { perror("mmap open"); return; }
@@ -142,7 +142,7 @@ static void mmap_cleanup(void) {
     if (g_mmap_fd >= 0) close(g_mmap_fd);
 }
 
-/* ==================== Find bed type of patient ============== */
+
 static int find_patient_bed_type(int patient_id) {
     for (int i = 0; i < g_ward->partition_count; i++) {
         if (!g_ward->partitions[i].is_free && g_ward->partitions[i].patient_id == patient_id) {
@@ -154,7 +154,7 @@ static int find_patient_bed_type(int patient_id) {
     return BED_GEN;
 }
 
-/* ==================== Spawn patient process ================= */
+
 static void spawn_patient(PatientRecord *p, int partition_idx) {
     pid_t pid = fork();
     if (pid == 0) {

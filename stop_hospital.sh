@@ -19,13 +19,11 @@ fi
 
 PID=$(cat hospital.pid)
 
-# Send SIGTERM for graceful shutdown
 if kill -0 "$PID" 2>/dev/null; then
     echo "  Sending SIGTERM to admissions (PID $PID)..."
     kill -TERM "$PID" 2>/dev/null
     sleep 3
 
-    # Force kill if still running
     if kill -0 "$PID" 2>/dev/null; then
         echo "  Process still running, sending SIGKILL..."
         kill -9 "$PID" 2>/dev/null
@@ -35,29 +33,23 @@ else
     echo "  Admissions process (PID $PID) already stopped."
 fi
 
-# Kill any remaining patient_simulator processes
 pkill -f "./patient_simulator" 2>/dev/null
 
-# Clean up PID file
 rm -f hospital.pid
 
-# Clean up FIFOs
 rm -f /tmp/patient_intake_fifo
 rm -f /tmp/discharge_fifo
 echo "  FIFOs removed."
 
-# Clean up shared memory
 rm -f /dev/shm/ward_shm 2>/dev/null
 echo "  Shared memory cleaned."
 
-# Clean up named semaphores
 rm -f /dev/shm/sem.sem_icu_limit 2>/dev/null
 rm -f /dev/shm/sem.sem_iso_limit 2>/dev/null
 rm -f /dev/shm/sem.sem_queue_items 2>/dev/null
 rm -f /dev/shm/sem.sem_queue_slots 2>/dev/null
 echo "  Semaphores unlinked."
 
-# Print summary
 echo ""
 echo "  ┌──────────────────────────────────┐"
 echo "  │       SHUTDOWN SUMMARY           │"

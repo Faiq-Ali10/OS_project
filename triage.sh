@@ -8,7 +8,6 @@
 # Usage   : ./triage.sh <name> <age> <severity 1-10>
 # ============================================================
 
-# ---- Input validation ----
 if [ $# -ne 3 ]; then
     echo "Usage: ./triage.sh <name> <age> <severity>"
     exit 1
@@ -18,35 +17,31 @@ name="$1"
 age="$2"
 severity="$3"
 
-# Validate name is non-empty
 if [ -z "$name" ]; then
     echo "Error: Name must not be empty"
     exit 1
 fi
 
-# Validate age is numeric and positive
 if ! [[ "$age" =~ ^[0-9]+$ ]] || [ "$age" -lt 1 ] || [ "$age" -gt 150 ]; then
     echo "Error: Age must be a number between 1 and 150"
     exit 1
 fi
 
-# Validate severity is 1-10
 if ! [[ "$severity" =~ ^[0-9]+$ ]] || [ "$severity" -lt 1 ] || [ "$severity" -gt 10 ]; then
     echo "Error: Severity must be between 1 and 10"
     exit 1
 fi
 
-# ---- Compute triage priority (1-5) from severity (1-10) ----
 if [ "$severity" -ge 9 ]; then
-    priority=1    # Critical → ICU
+    priority=1
 elif [ "$severity" -ge 7 ]; then
-    priority=2    # Severe → ICU
+    priority=2
 elif [ "$severity" -ge 5 ]; then
-    priority=3    # Moderate → Isolation
+    priority=3
 elif [ "$severity" -ge 3 ]; then
-    priority=4    # Mild → General
+    priority=4
 else
-    priority=5    # Minor → General
+    priority=5
 fi
 
 record="$name|$age|$severity|$priority"
@@ -61,13 +56,11 @@ echo "  Priority: $priority (1=Critical, 5=Minor)"
 echo "  Record  : $record"
 echo "=========================================="
 
-# ---- Send to admissions via intake FIFO ----
 if [ ! -p /tmp/patient_intake_fifo ]; then
     echo "Error: Hospital not running! (intake FIFO not found)"
     exit 1
 fi
 
-# Check if admissions process is actually alive
 if [ -f hospital.pid ]; then
     PID=$(cat hospital.pid)
     if ! kill -0 "$PID" 2>/dev/null; then

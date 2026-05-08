@@ -12,7 +12,6 @@ echo "============================================"
 echo "  STRESS TEST — 20 Rapid Patient Arrivals"
 echo "============================================"
 
-# Check if hospital is running
 if [ ! -f hospital.pid ]; then
     echo "Hospital not running! Starting it first..."
     ./start_hospital.sh
@@ -24,7 +23,6 @@ if [ ! -p /tmp/patient_intake_fifo ]; then
     exit 1
 fi
 
-# Patient names pool
 NAMES=("Alice" "Bob" "Charlie" "Diana" "Eve"
        "Frank" "Grace" "Henry" "Ivy" "Jack"
        "Kate" "Leo" "Mia" "Noah" "Olivia"
@@ -36,10 +34,9 @@ echo ""
 
 for i in $(seq 1 20); do
     name="${NAMES[$((i-1))]}"
-    age=$(( RANDOM % 80 + 18 ))             # 18-97
-    severity=$(( RANDOM % 10 + 1 ))         # 1-10
+    age=$(( RANDOM % 80 + 18 ))
+    severity=$(( RANDOM % 10 + 1 ))
 
-    # Compute priority (same logic as triage.sh)
     if [ "$severity" -ge 9 ]; then
         priority=1
     elif [ "$severity" -ge 7 ]; then
@@ -56,7 +53,6 @@ for i in $(seq 1 20); do
     echo "  [$i/20] $name (age=$age, sev=$severity, pri=$priority)"
     echo "$record" > /tmp/patient_intake_fifo
 
-    # Small delay to avoid FIFO buffer issues
     sleep 0.2
 done
 
